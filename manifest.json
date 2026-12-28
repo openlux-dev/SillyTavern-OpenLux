@@ -1,11 +1,12 @@
 {
-    "display_name": "Example provider (OpenAI)",
-    "author": "SillyTavern",
+    "display_name": "OpenLux",
+    "author": "OpenLux",
     "version": "1.0.0",
-    "homePage": "https://github.com/SillyTavern/Extension-ProviderExample",
+    "homePage": "https://github.com/openlux-dev/SillyTavern-OpenLux",
     "js": "index.js",
     "loading_order": 100,
     "auto_update": true,
+    "minimum_client_version": "1.20.0",
     "hooks": {
         "activate": "onActivate",
         "enable": "onActivate",
