@@ -4,10 +4,14 @@ Adds **OpenLux** to SillyTavern's Chat Completion sources.
 
 [OpenLux](https://www.openlux.ai) is an AI model gateway: one API key and one OpenAI-compatible endpoint give you Claude, GPT, Gemini, DeepSeek, Qwen, Kimi, GLM, Grok and many other models, billed per token from a single balance. This extension makes OpenLux a named source in SillyTavern, so you pick it, paste your key and choose a model, without typing an endpoint.
 
+This extension is made and maintained by OpenLux. OpenLux is a paid service: you top up a balance and each request is charged per token at the price of the model you pick.
+
+![The OpenLux connection in SillyTavern](docs/connection.png)
+
 ## Requirements
 
 - SillyTavern 1.20.0 or newer.
-- An OpenLux account and API key. Sign up at [openlux.ai](https://www.openlux.ai/?channel=c_PENDING_SillyTavern&utm_source=sillytavern), then create a key under **Console > API Keys**.
+- An OpenLux account and API key. Sign up at [openlux.ai](https://www.openlux.ai/?channel=c_PENDING_SillyTavern&utm_source=sillytavern), then create a key under **Console > API Keys**. (The sign-up link carries a source tag that tells OpenLux you came from this extension. It changes nothing for you.)
 
 ## Install
 
@@ -42,6 +46,12 @@ The OpenLux card under API Connections adds one setting:
 - The endpoint is `https://api.openlux.ai/v1`. Tick **Advanced: show endpoint and connection details** in the OpenLux card to see or change the connection details, and **Reset provider defaults** to restore them.
 - Prices for each model are listed on the OpenLux [pricing page](https://www.openlux.ai/pricing). Long role-play chats send the whole conversation with every message, so token use grows with chat length.
 - If you disable or remove the extension, a saved OpenLux connection keeps working as a plain Custom (OpenAI-compatible) connection; only the model list filter stops.
+
+## What is sent where
+
+- The extension itself sends nothing and stores no key. It only tells SillyTavern the OpenLux address and filters the model dropdown.
+- When you click **Connect**, your SillyTavern server asks `https://api.openlux.ai/v1/models` for the model list.
+- When you send a message or click **Test Message**, your SillyTavern server sends the prompt it built (character card, chat history, your message and the generation settings) to `https://api.openlux.ai/v1/chat/completions`. Nothing is sent before you pick OpenLux, enter a key and connect.
 
 ## Support
 

@@ -117,13 +117,14 @@ const OWN_INPUTS = [
 
 const SETTINGS_KEY = `provider_${PROVIDER_ID}`;
 const LOG_PREFIX = `[Provider: ${PROVIDER_LABEL}]`;
-const STATUS_PATH = '/api/backends/chat-completions/status';
+// SillyTavern fills these with the models it read from /v1/models: the dropdown and its datalist twin.
+const MODEL_SELECTORS = ['#model_custom_select', '#model_custom_select_fill'];
 /** @type {Registration|null} */
 let registration = null;
-/** @type {typeof fetch|null} */
-let nativeFetch = null;
-/** @type {typeof fetch|null} */
-let filteringFetch = null;
+/** @type {MutationObserver|null} */
+let modelObserver = null;
+/** SillyTavern's Chat Completion module, which holds the model list it fetched. Loaded on activation. */
+let chatCompletionModule = null;
 
 /** Reads this extension's saved settings, filling in defaults. */
 function getSettings() {
@@ -138,96 +139,54 @@ function isActive() {
     return Boolean(registration) && SillyTavern.getContext().customProviders.active() === registration.id;
 }
 
-/** Normalizes an API root for comparison: lower-case host, no trailing slash. */
-function sameRoot(url) {
-    try {
-        const parsed = new URL(String(url));
-        const root = new URL(API_ROOT);
-        return parsed.origin === root.origin && parsed.pathname.replace(/\/+$/, '') === root.pathname.replace(/\/+$/, '');
-    } catch {
-        return false;
-    }
-}
-
 /**
- * Whether a fetch call is SillyTavern's model list request for the OpenLux connection.
- * @param {RequestInfo|URL} input
- * @param {RequestInit} [init]
+ * Removes non-chat models from SillyTavern's model dropdown while OpenLux is selected.
+ * SillyTavern keeps the full /v1/models answer, with OpenLux's fields, in its model list; the dropdown is
+ * built from it. Nothing is fetched here and no SillyTavern function is replaced: the extension only
+ * takes options out of the dropdown after SillyTavern filled it. The model in use is never removed.
+ * If the model list is unavailable or has no OpenLux fields, the dropdown is left as it is.
  */
-function isOpenLuxStatusRequest(input, init) {
+function pruneModelOptions() {
     if (!isActive() || getSettings().modelList !== 'chat') {
-        return false;
-    }
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input?.url;
-    if (typeof url !== 'string' || new URL(url, window.location.href).pathname !== STATUS_PATH) {
-        return false;
-    }
-    if (typeof init?.body !== 'string') {
-        return false;
-    }
-    const body = JSON.parse(init.body);
-    return body?.chat_completion_source === 'custom' && sameRoot(body.custom_url);
-}
-
-/**
- * Returns a copy of the status response with only chat models in its list.
- * Falls back to the original response whenever the body is not the expected shape.
- * @param {Response} response
- * @returns {Promise<Response>}
- */
-async function filterStatusResponse(response) {
-    if (!response.ok) {
-        return response;
-    }
-    const data = await response.clone().json();
-    if (!Array.isArray(data?.data)) {
-        return response;
-    }
-    const chatModels = data.data.filter(isChatModel);
-    if (chatModels.length === 0) {
-        return response;
-    }
-    const headers = new Headers(response.headers);
-    headers.delete('content-length');
-    return new Response(JSON.stringify({ ...data, data: chatModels }), {
-        status: response.status,
-        statusText: response.statusText,
-        headers,
-    });
-}
-
-/**
- * SillyTavern has no hook for the model list, so the list request is wrapped while the extension is enabled.
- * Only the model list request of the selected OpenLux connection is changed; every other request passes through
- * untouched, and any error returns the original response.
- */
-function installModelFilter() {
-    if (filteringFetch) {
         return;
     }
-    nativeFetch = window.fetch;
-    const original = nativeFetch;
-    filteringFetch = async function (input, init) {
-        const response = await original.call(this, input, init);
-        try {
-            if (registration && isOpenLuxStatusRequest(input, init)) {
-                return await filterStatusResponse(response);
+    const models = chatCompletionModule?.model_list;
+    if (!Array.isArray(models) || models.length === 0) {
+        return;
+    }
+    const hidden = new Set(models.filter(model => !isChatModel(model)).map(model => model.id));
+    if (hidden.size === 0 || hidden.size === models.length) {
+        return;
+    }
+    const inUse = SillyTavern.getContext().chatCompletionSettings?.custom_model;
+    for (const selector of MODEL_SELECTORS) {
+        const list = document.querySelector(selector);
+        for (const option of Array.from(list?.querySelectorAll('option') ?? [])) {
+            if (option.value && option.value !== inUse && hidden.has(option.value)) {
+                option.remove();
             }
-        } catch (error) {
-            console.warn(`${LOG_PREFIX} Model list left unfiltered:`, error);
         }
-        return response;
-    };
-    window.fetch = filteringFetch;
+    }
 }
 
-/** Restores fetch if nothing else wrapped it in the meantime. Otherwise the wrapper stays inert (no registration). */
-function removeModelFilter() {
-    if (filteringFetch && window.fetch === filteringFetch && nativeFetch) {
-        window.fetch = nativeFetch;
-        filteringFetch = null;
-        nativeFetch = null;
+/** Prunes the dropdown again whenever SillyTavern rebuilds it, for example after Connect. */
+function watchModelOptions() {
+    if (modelObserver) {
+        return;
     }
+    modelObserver = new MutationObserver(pruneModelOptions);
+    for (const selector of MODEL_SELECTORS) {
+        const list = document.querySelector(selector);
+        if (list) {
+            modelObserver.observe(list, { childList: true });
+        }
+    }
+    pruneModelOptions();
+}
+
+function unwatchModelOptions() {
+    modelObserver?.disconnect();
+    modelObserver = null;
 }
 
 /** Puts the extension's own inputs into the provider card while OpenLux is selected. */
@@ -285,7 +244,12 @@ export function onActivate() {
         return;
     }
 
-    installModelFilter();
+    // Loaded lazily, so a future SillyTavern that moves this module only loses the filter, not the provider.
+    import('../../../openai.js')
+        .then(module => { chatCompletionModule = module; pruneModelOptions(); })
+        .catch(error => console.warn(`${LOG_PREFIX} Model list filter unavailable:`, error));
+
+    watchModelOptions();
     eventSource.on(eventTypes.CUSTOM_CONNECTION_CHANGED, renderOwnInputs);
     eventSource.on(eventTypes.CHATCOMPLETION_SOURCE_CHANGED, renderOwnInputs);
     renderOwnInputs();
@@ -300,8 +264,8 @@ export function onDisable() {
     const { eventSource, eventTypes } = SillyTavern.getContext();
     eventSource.removeListener(eventTypes.CUSTOM_CONNECTION_CHANGED, renderOwnInputs);
     eventSource.removeListener(eventTypes.CHATCOMPLETION_SOURCE_CHANGED, renderOwnInputs);
+    unwatchModelOptions();
     registration.unregister();
     registration = null;
-    removeModelFilter();
     document.getElementById('custom_provider_extension_settings')?.replaceChildren();
 }
