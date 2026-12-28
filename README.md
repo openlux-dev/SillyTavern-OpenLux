@@ -11,7 +11,7 @@ This extension is made and maintained by OpenLux. OpenLux is a paid service: you
 ## Requirements
 
 - SillyTavern 1.20.0 or newer.
-- An OpenLux account and API key. Sign up at [openlux.ai](https://www.openlux.ai/?channel=c_PENDING_SillyTavern&utm_source=sillytavern), then create a key under **Console > API Keys**. (The sign-up link carries a source tag that tells OpenLux you came from this extension. It changes nothing for you.)
+- An OpenLux account and API key. Sign up at [openlux.ai](https://www.openlux.ai/?channel=c_2dde2ybk&utm_source=sillytavern), then create a key on the [API keys page](https://www.openlux.ai/console/token). (The sign-up link carries a source tag that tells OpenLux you came from this extension. It changes nothing for you.)
 
 ## Install
 

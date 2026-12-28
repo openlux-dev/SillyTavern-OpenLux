@@ -60,7 +60,7 @@ const REPOSITORY_URL = 'https://github.com/openlux-dev/SillyTavern-OpenLux';
 const LINKS = {
     documentationUrl: `${REPOSITORY_URL}#readme`,
     supportUrl: `${REPOSITORY_URL}/issues`,
-    note: 'Create an API key in the OpenLux console (openlux.ai > Console > API Keys), paste it below and click Connect.',
+    note: 'Create an API key at openlux.ai/console/token, paste it below and click Connect.',
 };
 
 // ===== 4: which SillyTavern settings are shown ==============================
